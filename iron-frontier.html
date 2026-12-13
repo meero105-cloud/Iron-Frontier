@@ -903,6 +903,12 @@ function newGame() {
 function claimCountry(h, id) {
   for (const p of C[T[h].c].provs) { S.owners[p] = id; S.troops[p] = p === h ? START_TROOPS : 4; }
 }
+// every nation starts with the same army: a country with fewer provinces gets the difference at its capital,
+// so a one-province pick has as many divisions as the US or Russia (their land and income stay bigger)
+function evenStart(pid) {
+  const top = Math.max(...S.factions.map(f => power(f.id)));
+  S.troops[fac(pid).home] += top - power(pid);
+}
 function startAs(i) {
   S.factions = [];
   i = capOf(T[i].c);
@@ -914,6 +920,7 @@ function startAs(i) {
     claimCountry(h, id);
     if (h === i) S.player = id;
   });
+  evenStart(S.player);
   begin();
   addLog(L(`${tn(i)} 정부가 전시 체제에 돌입했습니다. 첫 3턴 동안 열강은 중립국만 노립니다.`, `${tn(i)} goes to war. For the first 3 turns the powers only go after neutral lands.`), "me");
   ui.sel = -1; render(); persist(); showRules();
@@ -1008,7 +1015,7 @@ function startEra(id, pick) {
   hideOverlay(); ui.sel = -1; render(); persist(); showRules();
 }
 const SCENARIOS = [
-  { id: "powers", name: L("열강 각축", "Great Powers"), level: L("보통", "Normal"), desc: L("미국·중국·독일 등 열강 10개국이 같은 16개 사단으로 출발합니다. 나머지는 중립국입니다. 지도에서 아무 나라나 골라 지휘하세요.", "Ten powers such as the US, China and Germany start with the same 16 divisions. Everyone else is neutral. Pick any country on the map to command.") },
+  { id: "powers", name: L("열강 각축", "Great Powers"), level: L("보통", "Normal"), desc: L("미국·중국·독일 등 열강 10개국이 자기 나라 땅으로 출발하고 나머지는 중립국입니다. 지도에서 아무 나라나 골라 지휘하세요. 작은 나라를 골라도 가장 큰 열강과 같은 총병력을 받습니다(모자란 만큼 수도에).", "Ten powers such as the US, China and Germany start with their own land. Everyone else is neutral. Pick any country on the map to command: even a small one gets as many troops as the largest power (the difference goes to its capital).") },
   { id: "blocs", name: L("삼극 대립", "Three Blocs"), level: L("쉬움", "Easy"), desc: L("세계가 서방 동맹·동방 연합·남방 연대 세 진영으로 나뉩니다. 진영마다 12개국, 같은 병력으로 시작하고 나머지 나라는 중립입니다.", "The world splits into the Western Alliance, Eastern Union and Southern League. Each bloc has 12 countries and the same troops; the rest stay neutral.") },
   { id: "continents", name: L("대륙 전쟁", "War of Continents"), level: L("어려움", "Hard"), desc: L("일곱 대륙이 각각 하나의 세력이 되어 시작부터 서로 맞붙습니다. 중립국이 없고, 모든 대륙이 같은 총병력 70개 사단을 받습니다.", "Seven continents each become one faction and fight from the start. No neutrals; every continent gets the same 70 divisions.") },
 ];
@@ -1275,6 +1282,7 @@ function applyDeal(type, from, to) {
   else if (type === "surr") absorb(from, to, true);
 }
 function aiAccept(type, from, to) {
+  if ((type === "peace" || type === "trade") && leaderFor(to) === from) return Math.random() < 0.1;
   const s = power(from) / (power(from) + power(to) + 1), rep = S.rep[from];
   if (type === "merge") return Math.random() < Math.min(0.8, 0.1 + (ratio(from, to) - 1.5) * 0.35 + (rep - 60) / 200);
   if (type === "surr") return Math.random() < Math.min(0.7, 0.05 + (ratio(from, to) - 2.5) * 0.25);
@@ -1396,9 +1404,13 @@ function aiEcon(f) {
   for (let k = 0; k < dif().aiRec && r.f > 10 && r.g >= 3; k++) doAction(me, { k: "rec", n: 5 });
 }
 function aiDiplomacy(f) {
-  const me = f.id, tf = TF();
+  const me = f.id, tf = TF(), lead = leaderFor(me);
   for (const g of S.factions) {
     if (g.id === me || !g.alive || !f.alive) continue;
+    if (g.id === lead) {   // no deals with the runaway, and old treaties with it are dropped
+      if (atPeace(me, g.id) && borders(me, g.id) && Math.random() < 0.1 / tf) declareWar(me, g.id);
+      continue;
+    }
     if (!atPeace(me, g.id)) {
       if (borders(me, g.id) && power(g.id) > 1.4 * power(me) && Math.random() < 0.06 / tf) offer("peace", me, g.id);
       else if (dealOk("surr", me, g.id) && Math.random() < 0.03 / tf) offer("surr", me, g.id);
@@ -1469,6 +1481,9 @@ function econTurn() {
   if (S.turn % TF() === 0) S.rep = S.rep.map(x => Math.min(100, x + 1));
   for (const f of S.factions) if (f.alive) econTick(f.id);
   for (const f of S.factions) if (f.alive && !f.isPlayer && !f.human) { aiEcon(f); aiDiplomacy(f); }
+  const lead = leaderFor(-1);   // announced once per faction, so a leader hovering around the line does not repeat it
+  if (!S.leadSeen) S.leadSeen = [];
+  if (lead >= 0 && !S.leadSeen.includes(lead) && S.leadSeen.push(lead)) addLog(L(`${fac(lead).name}이(가) 세계의 ${Math.round(LEAD_SHARE * 100)}%를 넘었습니다. 다른 열강이 힘을 모아 견제에 나섭니다.`, `${fac(lead).name} holds over ${Math.round(LEAD_SHARE * 100)}% of the world. The other powers band together against it.`));
 }
 
 // ---------- combat ----------
@@ -1608,14 +1623,20 @@ function move(src, tgt, pct = 1, quiet = false) {
 
 // ---------- AI ----------
 function enemyNbrs(i) { const o = owner(i); return [...NB(i)].filter(j => owner(j) !== o); }
+// the computers rein in a runaway computer: the biggest one past LEAD_SHARE of the world's value becomes the
+// other computers' target. They attack it on a thinner margin, pick its land first, stop making deals with it
+// and break old treaties. Without this, Brazil or Turkey (whole continents of neutral land next door) won most
+// computer-only games. People are never the target, so the player's own pace is unchanged.
+const LEAD_SHARE = 0.3, LEAD_EDGE = 0.8;
+function leaderFor(me) { let b = -1, bs = LEAD_SHARE; for (const f of S.factions) if (f.alive && f.id !== me && !humanF(f.id)) { const s = share(f.id); if (s >= bs) { b = f.id; bs = s; } } return b; }
 function aiTurn(f) {
-  const me = f.id;
+  const me = f.id, lead = leaderFor(me);
   // in real time a "turn" is one day, so the truce lasts ten days per turn of grace
   const graceful = S.turn <= (S.grace ?? 3) * (S.mode === "rt" ? 10 : 1);
   const peopleSafe = S.turn <= ((S.grace ?? 3) + dif().hGrace) * (S.mode === "rt" ? 10 : 1);
   const canHit = j => owner(j) < 0 || (!graceful && !atPeace(me, owner(j)) && !(peopleSafe && humanF(owner(j))));
   // troops needed to take j: its defence (walls, homeland, weapons) times how sure the computer wants to be
-  const need = j => S.troops[j] * defMul(j) / DEF_MUL * (owner(j) >= 0 ? wpnMul(owner(j)) : 1) / wpnMul(me) * (humanF(owner(j)) ? dif().aggr : 1.55) + 1;
+  const need = j => S.troops[j] * defMul(j) / DEF_MUL * (owner(j) >= 0 ? wpnMul(owner(j)) : 1) / wpnMul(me) * (humanF(owner(j)) ? dif().aggr : 1.55) * (owner(j) === lead && lead >= 0 ? LEAD_EDGE : 1) + 1;
   let pool = troopInc(me);
   const mine = owned(me);
   if (!mine.length) return;
@@ -1635,7 +1656,7 @@ function aiTurn(f) {
     let any = false;
     for (const i of owned(me).sort((x, y) => S.troops[y] - S.troops[x])) {
       if (S.acted[i] || S.troops[i] < 3) continue;
-      const tg = enemyNbrs(i).filter(j => canHit(j) && !enRoute.has(j)).sort((x, y) => S.troops[x] / T[x].value - S.troops[y] / T[y].value)[0];
+      const tg = enemyNbrs(i).filter(j => canHit(j) && !enRoute.has(j)).sort((x, y) => (owner(y) === lead) - (owner(x) === lead) || S.troops[x] / T[x].value - S.troops[y] / T[y].value)[0];
       if (tg === undefined) continue;
       if (S.troops[i] - 1 >= need(tg)) { const r = attack(i, tg); if (r.march) enRoute.add(tg); any = true; }
     }
@@ -2154,6 +2175,7 @@ function showRules(full) {
   ${L(`<p><b style="color:var(--signal)">지구본과 탐험</b> · 지도를 끌면 지구본이 돌고, 확대할수록 특산 자원과 시설까지 보입니다. 처음에는 내 땅 주변만 알고, 나머지는 '미지의 땅'입니다. 탐험 지식(${[1, 2, 3].map(expName).join(" → ")})을 익힐수록 더 멀리 보입니다.</p>`, `<p><b style="color:var(--signal)">Globe and exploration</b> · Drag the map to spin the globe; zoom in to see specialties and buildings. At first you only know the land around you; the rest is 'unknown land'. Learn exploration (${[1, 2, 3].map(expName).join(" → ")}) to see farther.</p>`)}
   ${L(`<p><b style="color:var(--signal)">외교</b> · ${fl().peace}(서로 공격 안 함), ${fl().merge}(약한 우방을 통째로 합침), 항복 요구(훨씬 약한 적의 땅을 받음), ${fl().war}. 관계를 일찍 깨면 신뢰도가 떨어집니다.</p>`, `<p><b style="color:var(--signal)">Diplomacy</b> · ${fl().peace} (no attacks on each other), ${fl().merge} (absorb a weaker friend whole), surrender demand (take a much weaker enemy's land), ${fl().war}. Breaking a relation early hurts your reputation.</p>`)}
   ${L(`<p><b style="color:var(--signal)">무역</b> · ${fl().trade}(양쪽 자원 증가)와 ${fl().market}(자원끼리 바꾸기).</p>`, `<p><b style="color:var(--signal)">Trade</b> · ${fl().trade} (both sides gain resources) and ${fl().market} (swap one resource for another).</p>`)}
+  ${L(`<p><b style="color:var(--signal)">견제</b> · 컴퓨터 세력이 세계 영토 가치의 ${Math.round(LEAD_SHARE * 100)}%를 넘기면 다른 컴퓨터 열강이 힘을 모아 그 세력을 먼저 칩니다. 더 적은 병력으로도 공격하고, 평화·교역을 맺지 않으며 기존 조약도 깹니다. 사람은 견제 대상이 아닙니다.</p>`, `<p><b style="color:var(--signal)">Balance of power</b> · When a computer faction holds over ${Math.round(LEAD_SHARE * 100)}% of the world's value, the other computer powers band together against it: they attack it with thinner margins, refuse peace and trade with it, and break old treaties. People are never the target.</p>`)}
   ${L(`<p><b style="color:var(--signal)">실시간 모드</b> · 턴 종료 버튼 없이 1초에 하루씩 시간이 저절로 흐르고, 하루마다 모든 세력이 한 번씩 움직입니다. 공격과 이동은 진군이 되어 며칠 뒤에 도착합니다. 속도는 하루 0.5초~2초로 바꿀 수 있습니다. 증원은 선택해 둔 내 지역에 바로 모이고, 선택이 없으면 전선에 자동으로 나뉩니다. 급할 땐 일시정지하세요.</p>`, `<p><b style="color:var(--signal)">Real-time mode</b> · No end-turn button: time runs one day per second and every faction acts once a day. Attacks and moves become marches that arrive days later. Speed can be set from 0.5 to 2 seconds per day. Reinforcements gather at your selected region, or spread across the front if none is selected. Pause when you need to.</p>`)}
   ${L(`<p><b style="color:var(--signal)">난이도 · 지금 ${dif().name}</b> · ${dif().desc} 수도는 언제나 방어력 +50%라 쉽게 무너지지 않습니다.${dif().hGrace ? ` 처음 ${(S.grace ?? 3) + dif().hGrace}${S.mode === "rt" ? "0일" : "턴"} 동안은 컴퓨터가 사람의 땅을 공격하지 않습니다.` : ""}</p>`, `<p><b style="color:var(--signal)">Difficulty · now ${dif().name}</b> · ${dif().desc} Capitals always get +50% defence, so they do not fall easily.${dif().hGrace ? ` For the first ${(S.grace ?? 3) + dif().hGrace}${S.mode === "rt" ? "0 days" : " turns"} the computer will not attack people\'s land.` : ""}</p>`)}
   ${L(`<p><b style="color:var(--signal)">전투</b> · 병력이 많을수록 유리하고, 수비 쪽이 25% 유리합니다. 적 위에 마우스를 올리면 예상 승률이 나옵니다. 내 지역을 고르면 갈 수 있는 곳에 화살표가 뜹니다(빨강 공격, 초록 이동, 회색 공격 불가). 지역마다 한 턴에 한 번 병력을 보낼 수 있고(공격이든 이동이든), 병력을 받은 지역은 자기 차례를 그대로 씁니다. 먼 곳은 거리만큼 턴이 걸립니다(1,200km마다 1턴, 바다 건너면 +1턴). 화살표에 걸리는 턴이 적혀 있고, 행군 중인 부대는 지도에 보입니다.</p>`, `<p><b style="color:var(--signal)">Battle</b> · More troops win more often, and defenders get +25%. Hover over an enemy to see your odds. Select your region and arrows show where you can go (red attack, green move, grey not allowed). Each region can send troops once per turn (attack or move), and a region that receives troops keeps its own action. Far places take turns to reach (1 turn per 1,200 km, +1 across the sea). Arrows show the turns needed, and marching units are shown on the map.</p>`)}
