@@ -436,7 +436,28 @@ svg.moving .terr { transition: none; }
   .bar .brand { display: none; }
   .bar { gap: 6px; }
 }
+/* first-game tutorial: a small card on the map that follows the player's moves (under the region pop-up and toasts, so it never hides a button) */
+.coach { position: absolute; right: 12px; bottom: 12px; z-index: 4; width: 330px; max-width: calc(100% - 24px); padding: 10px 12px 10px 14px; border-radius: 2px; font-size: 12.5px; line-height: 1.55;
+  color: #f1e9d0; background: rgba(20,22,14,.95); border: 1px solid #000; border-left: 5px solid var(--signal); box-shadow: 0 6px 18px rgba(0,0,0,.55), inset 0 0 0 1px rgba(233,185,73,.3); }
+.coach .ch { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-family: var(--font-data); font-size: 11px; letter-spacing: .06em; color: var(--signal); }
+.coach .ch i { flex: 1; height: 3px; background: #3b4230; position: relative; overflow: hidden; }
+.coach .ch i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: var(--signal); }
+.coach .ch .x { padding: 0 6px; font-size: 15px; line-height: 1.3; }
+.coach p { margin: 0; }
+.coach p b { color: var(--signal); }
+.coach p .red { color: #ff8a6a; font-weight: 700; }
+.coach .warn { margin-top: 4px; color: #f0a294; font-size: 12px; }
+.coach .btnrow { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
+.coach .btnrow button { font-size: 12px; padding: 4px 10px; }
+.tut-hi { outline: 2px solid var(--signal) !important; outline-offset: 2px; animation: tutpulse 1.1s ease-in-out infinite; }
+@keyframes tutpulse { 50% { outline-color: rgba(233,185,73,.15); } }
+@media (max-width: 560px) {
+  .coach { left: 8px; right: 8px; bottom: 8px; width: auto; max-width: none; font-size: 12px; padding: 8px 10px 8px 12px; }
+  .coach .btnrow button { min-height: 36px; }
+  .coach.up { bottom: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .tut-hi { animation: none; }
   .terr { transition: none; }
   .terr.tgt-enemy, .terr.tgt-own, .front, .tok.ready .c { animation: none; }
   .mapwrap.shake, .report, .report .stamp, .overlay .box { animation: none; }
@@ -487,6 +508,7 @@ svg.moving .terr { transition: none; }
       <div class="tip" id="tip" hidden></div>
       <div class="pop" id="pop" hidden></div>
       <div class="toast" id="toast" hidden></div>
+      <div class="coach" id="coach" hidden role="status" aria-live="polite"></div>
       <div class="legend"><span><svg width="22" height="16" viewBox="-12 -9 24 18" aria-hidden="true"><rect x="-7.5" y="-8" width="18" height="12" rx="1.5" fill="#bdb497" stroke="#12100a"/><rect x="-10" y="-5.5" width="18" height="12" rx="1.5" fill="#ece4c8" stroke="#12100a"/><path d="M-10,-5.5L8,6.5M-10,6.5L8,-5.5" stroke="#12100a" stroke-width="1.1"/></svg>부대 (겹칠수록 대군)</span><span><svg width="22" height="8" aria-hidden="true"><path d="M1 4H21" stroke="#ff6a3d" stroke-width="2" stroke-dasharray="5 3"/></svg>전선</span><span><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true"><path d="M0.00,-5.00L1.23,-1.70L4.76,-1.55L2.00,0.65L2.94,4.05L0.00,2.10L-2.94,4.05L-2.00,0.65L-4.76,-1.55L-1.23,-1.70Z" fill="#ffd34d" stroke="#3a2a00" stroke-width=".7"/></svg>수도</span><span class="lg-sea"><svg width="22" height="8" aria-hidden="true"><path d="M1 4H21" stroke="#b9dbe0" stroke-width="1.2" stroke-dasharray="1.5 3.5" stroke-linecap="round"/></svg>해상 항로</span><span class="lg-tip">끌어서 회전 · 휠/핀치 확대 (가까이 보면 자원·시설)</span></div>
       <div class="report" id="report" hidden></div>
       <div id="turnBan" hidden></div>
@@ -906,6 +928,7 @@ function begin() {
   setTimeout(() => { if (K < 1.8) svg.call(zoom.scaleTo, 1.8); turnTo(fac(S.player).home); }, 0);
   S.turn = 1; S.acted.fill(false); S.pool = troopInc(S.player);
   if (S.mode === "rt") { S.phase = "ops"; autoDeploy(); startClock(); } else S.phase = "deploy";
+  tutAuto();
 }
 
 // ---------- scenarios ----------
@@ -1347,7 +1370,9 @@ function cmd(a) {
   if (!S || S.player < 0 || (S.phase !== "deploy" && S.phase !== "ops")) return;
   if (S.net === "guest") { NET.room?.emit("act", a).catch(() => {}); toast(L("명령을 보냈습니다.", "Order sent.")); return; }
   if (a.k === "rec" && ui.sel >= 0 && isPlayer(ui.sel)) a.at = ui.sel;
+  const paid = JSON.stringify(S.res[S.player]);
   const msg = doAction(S.player, a);
+  if (paid !== JSON.stringify(S.res[S.player])) tutEvent(a.k);
   if (msg) toast(msg);
   render(); persist(); broadcast();
 }
@@ -1627,6 +1652,7 @@ function aiTurn(f) {
 function endTurn() {
   if (S.phase !== "deploy" && S.phase !== "ops") return;
   const rt = S.mode === "rt";
+  if (!rt) tutEvent("end");
   if (S.pool > 0) rt ? rtDeploy() : autoDeploy();
   if (!rt) ui.sel = -1;
   for (const f of S.factions) if (f.alive && humanF(f.id)) autoTurn(f.id);
@@ -1714,6 +1740,7 @@ function onClick(i) {
   if (S.phase === "deploy" && isPlayer(i) && S.pool > 0) {
     const n = Math.min(S.pool, ui.step); S.troops[i] += n; S.pool -= n; ui.sel = i;
     if (S.pool === 0) { S.phase = "ops"; toast(L("배치 완료. 이제 공격하거나 병력을 이동하세요.", "Deployment done. Now attack or move troops.")); }
+    tutEvent("sel");
     render(); persist();
     fx({ k: "pulse", at: T[i].geoC, color: "#ffe08a", dur: 700 }); fx({ k: "txt", at: T[i].geoC, text: `+${n}`, color: "#ffe08a", dur: 900 }); sfx("click");
     return;
@@ -1731,11 +1758,13 @@ function onClick(i) {
     if (S.mode === "rt") {
       // real time: the army marches off; the origin stays selected so more can follow
       isPlayer(i) ? move(s, i, ui.pct) : attack(s, i, ui.pct);
+      tutEvent(isPlayer(i) ? "sel" : "atk");
       sfx("march");
     } else if (isPlayer(i) && travelTurns(s, i) > 1) { move(s, i, ui.pct); toast(L(`${tn(i)}까지 ${travelTurns(s, i)}턴 행군을 시작했습니다.`, `Marching to ${tn(i)} · ${travelTurns(s, i)} turns.`)); sfx("march"); }
-    else if (isPlayer(i)) { const n = move(s, i, ui.pct); addLog(L(`${tn(s)} → ${tn(i)} 병력 ${n} 이동`, `${tn(s)} → ${tn(i)}: ${n}${unit()} moved`), "me"); ui.sel = i; fx({ k: "move", src: s, tgt: i, color: PLAYER_COLOR, n, dur: 750 }); sfx("march"); }
+    else if (isPlayer(i)) { tutEvent("sel"); const n = move(s, i, ui.pct); addLog(L(`${tn(s)} → ${tn(i)} 병력 ${n} 이동`, `${tn(s)} → ${tn(i)}: ${n}${unit()} moved`), "me"); ui.sel = i; fx({ k: "move", src: s, tgt: i, color: PLAYER_COLOR, n, dur: 750 }); sfx("march"); }
     else {
       const r = attack(s, i, ui.pct);
+      tutEvent("atk");
       if (r.march) toast(L(`${tn(i)}(으)로 진격 개시 · ${travelTurns(s, i)}턴 후 도착해 전투합니다.`, `Advancing on ${tn(i)} · battle on arrival in ${travelTurns(s, i)} turns.`));
       // a partial sortie keeps the origin selected so the rest can strike again
       ui.sel = r.win && !r.partial && ui.pct >= 1 ? i : s;
@@ -1744,6 +1773,7 @@ function onClick(i) {
     render(); persist(); broadcast(); return;
   }
   ui.sel = ui.sel === i ? -1 : i;
+  if (ui.sel >= 0 && isPlayer(ui.sel)) tutEvent("sel");
   render();
 }
 function guestClick(i) {
@@ -2076,6 +2106,7 @@ function render() {
   banner.hidden = S.phase === "over";
   banner.textContent = guideText();
   renderSel(); renderMe(); renderRank(); renderLog(); renderRes(); renderDip(); renderPop(); placePop();
+  tutRender();
 }
 
 function guideText() {
@@ -2129,9 +2160,10 @@ function showRules(full) {
   ${L(`<p><b style="color:var(--signal)">공평한 출발</b> · 어느 세력을 골라도 시작 병력은 똑같습니다. 증원은 영토가 늘수록 늘지만 점점 덜 늘어나서, 큰 제국도 무적이 되지는 않습니다. 시작 후 몇 턴 동안은 세력끼리 서로 공격하지 않고 빈 땅만 차지합니다.</p>`, `<p><b style="color:var(--signal)">A fair start</b> · Every faction starts with the same troops. Reinforcements grow with territory but more and more slowly, so even a big empire is not invincible. For the first few turns factions do not attack each other and only claim empty land.</p>`)}
   ${L(`<p><b style="color:var(--signal)">지방과 점령도</b> · 큰 나라는 여러 지방으로 나뉘어 한 곳씩 차지해야 합니다. 넓은 지방은 2~3번 이겨야 넘어오고, 이길 때마다 점령도가 오르며 지도에 공격한 쪽 색의 빗금이 짙어집니다(병력이 3배 이상이면 2칸, 6배 이상이면 한 번에). 점령 중인 공격군은 출발지로 돌아가 그 턴에는 다시 출격하지 못하니, 여러 방향에서 함께 치면 빨리 무너집니다. 공세를 멈추면 점령도는 조금씩 줄어듭니다. 수도를 잃으면 전군 병력이 15% 줄고, 나라의 중심 지방을 잃으면 그 나라의 남은 지방 병력이 20% 줄어듭니다.</p>`, `<p><b style="color:var(--signal)">Provinces and occupation</b> · Large countries are split into provinces you take one at a time. A wide province needs 2–3 wins; each win raises occupation and the attacker's colour hatching grows darker on the map (2 steps at 3× the troops, all at once at 6×). Occupying attackers return to where they came from and cannot sortie again that turn, so strike from several sides to break it fast. Occupation slowly fades if you stop. Losing the capital cuts all troops by 15%; losing a country's core province cuts its remaining provinces' troops by 20%.</p>`)}
   ${L(`<p><b style="color:var(--signal)">바다</b> · 점선은 해상 항로입니다. 바다 건너 나라도 항로로 연결되면 공격할 수 있습니다.</p>`, `<p><b style="color:var(--signal)">Sea</b> · Dotted lines are sea routes. Countries across the sea can be attacked when a route connects them.</p>`)}
-  <button type="button" class="primary" id="closeRules">${L("알겠습니다", "Got it")}</button>`;
+  <div class="btnrow"><button type="button" class="primary" id="closeRules">${L("알겠습니다", "Got it")}</button>${tutCan() ? `<button type="button" id="tutAgain">${L("튜토리얼 다시 보기", "Replay tutorial")}</button>` : ""}</div>`;
   document.getElementById("overlay").hidden = false;
   document.getElementById("closeRules").onclick = closeRulesBox;
+  const ta = document.getElementById("tutAgain"); if (ta) ta.onclick = () => { tutStart(); closeRulesBox(); render(); };
   box.scrollTop = 0;
   bindBackdrop();
 }
@@ -2690,6 +2722,7 @@ function setTab(t) {
   ui.tab = t;
   document.querySelectorAll(".tabs [data-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
   document.querySelectorAll("[data-pane]").forEach(p => { p.hidden = p.dataset.pane !== t; });
+  tutRender();
 }
 document.querySelectorAll(".tabs [data-tab]").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 function renderRank() {
@@ -2753,6 +2786,85 @@ function showEnd(win, why) {
 function hideOverlay() { document.getElementById("overlay").hidden = true; }
 // closing the rules before a game has begun goes back to the scenario list, not to an empty map
 function closeRulesBox() { hideOverlay(); if (S && S.phase === "scenario") showScenarios(); }
+
+// ---------- first-game tutorial ----------
+// A small card on the map walks a new player through one real turn: reinforce, select, build (내정),
+// recruit, attack, end turn. Each step ends when the player actually does it; any step can be skipped.
+// localStorage TUT_KEY: missing = never seen (starts with the next game), a number = step in progress, "done".
+const TUT_KEY = "iron-frontier-tut";
+var TUT = null;   // { i: step index } while the tutorial runs (var: render() may run before this line)
+try { const v = localStorage.getItem(TUT_KEY); if (v !== null && v !== "done") TUT = { i: +v || 0 }; } catch (_) {}
+function tutSave(v) { try { localStorage.setItem("iron-frontier-tut", String(v)); } catch (_) {} }
+function tutCan() { return !!S && !S.net && S.player >= 0 && (S.phase === "deploy" || S.phase === "ops"); }
+function tutAuto() {
+  if (S.net) return;
+  let v = null; try { v = localStorage.getItem("iron-frontier-tut"); } catch (_) {}
+  if (v === null || TUT) tutStart();   // first game ever, or a new game while the tutorial was still running
+}
+function tutStart() { TUT = { i: 0 }; tutSave(0); }
+function tutStop() { TUT = null; tutSave("done"); document.querySelectorAll(".tut-hi").forEach(e => e.classList.remove("tut-hi")); document.getElementById("coach").hidden = true; }
+function tutSteps() {
+  const rt = S.mode === "rt", per = rt ? L("하루", "day") : L("턴", "turn");
+  const anyBuild = () => ui.sel >= 0 && isPlayer(ui.sel) && BLD.some((b, k) => lvl(ui.sel, k) < b.max && canPay(S.player, b.cost(lvl(ui.sel, k) + 1)));
+  return [
+    !rt && { done: () => S.phase !== "deploy", hi: () => ["#poolStat", "#autoBtn"],
+      text: () => L(`<b>증원</b> · 이번 턴에 병력 <b>${S.pool}</b>이 도착했습니다. 밝은색 내 땅을 눌러 배치하세요. 위쪽 +1·+5·전부로 한 번에 놓는 양을 바꾸고, 귀찮으면 '자동 배치'를 누르면 됩니다.`,
+        `<b>Reinforce</b> · <b>${S.pool}</b> troops arrived this turn. Tap your bright land to place them. +1, +5 and All at the top set how many go per tap, or just press 'Auto deploy'.`) },
+    { ev: "sel", hi: () => [],
+      text: () => L(`<b>지역 고르기</b> · 내 땅 하나를 누르세요. 갈 수 있는 곳에 화살표가 뜨고, 그 지역 정보와 건설 버튼이 나옵니다.`,
+        `<b>Select a region</b> · Tap one of your regions. Arrows show where it can go, and its info and build buttons appear.`) },
+    { ev: "build", hi: () => ["#selCard .blds", "#pop .popb"],
+      text: () => L(`<b>내정이 핵심입니다</b> · 고른 지역의 '건설 (내정)'이나 지도 위 작은 카드에서 <b>${bName(0)}</b>(특산 자원 +2)이나 <b>${bName(3)}</b>을 지어 보세요. 자원이 늘어야 병력도 병기도 살 수 있습니다. 전투가 나면 시설이 망가지니 전선 뒤 안전한 땅에 지으세요.`,
+        `<b>The economy is everything</b> · In the region's 'Build (economy)' list or the small card on the map, build a <b>${bName(0)}</b> (specialty +2) or a <b>${bName(3)}</b>. More resources buy more troops and weapons. Battles wreck buildings, so build behind the front.`),
+      warn: () => ui.sel >= 0 && isPlayer(ui.sel) && !anyBuild() ? L("이 지역에는 지금 지을 수 있는 시설이 없습니다. 다른 내 지역을 고르거나 '다음'을 누르세요.", "Nothing affordable to build here right now. Pick another region or press 'Next'.") : "" },
+    { ev: "rec", hi: () => ui.tab === "nation" ? ["#meCard [data-rec]"] : ["#tab-nation"],
+      text: () => L(`<b>${fl().rec}</b> · '내정·군대' 탭을 열고 <b>+5</b>를 누르세요. 새 병력은 고른 내 지역(없으면 전선)에 배치됩니다. 병력 15명당 매 ${per} ${resName("f")} 1을 먹으니 생산과 함께 늘리세요.`,
+        `<b>${fl().rec}</b> · Open the 'Economy·Army' tab and press <b>+5</b>. New troops go to your selected region (or the front). Every 15 troops eat 1 ${resName("f").toLowerCase()} per ${per}, so grow production too.`),
+      warn: () => canPay(S.player, REC_COST) ? "" : L("자원이 모자랍니다. '다음'을 눌러 넘어가세요.", "Not enough resources. Press 'Next' to move on.") },
+    { ev: "atk", hi: () => ["#pctSeg"],
+      text: () => L(`<b>공격</b> · 병력이 많은 내 지역을 누르고 <span class="red">빨간 화살표</span>가 가리키는 이웃 땅을 누르세요. 주인 없는 중립 땅부터 노리면 쉽습니다. 적 위에 마우스를 올리면 승률이 보이고, 위쪽 25~100%로 보낼 병력을 정합니다.${rt ? " 부대는 거리만큼 며칠 걸려 진군합니다." : " 지역마다 한 턴에 한 번 출격할 수 있습니다."}`,
+        `<b>Attack</b> · Tap a region with many troops, then tap a neighbour with a <span class="red">red arrow</span>. Unowned neutral land is the easiest start. Hover over an enemy to see your odds; 25–100% at the top sets how many you send.${rt ? " Armies take a few days to march there." : " Each region can strike once per turn."}`) },
+    !rt && { ev: "end", hi: () => ["#endBtn"],
+      text: () => L(`<b>턴 종료</b> · 할 일을 마쳤으면 위쪽 '턴 종료'를 누르세요. 다른 나라들이 움직이고 다음 턴 증원이 도착합니다.`,
+        `<b>End turn</b> · When you are done, press 'End turn' at the top. The other nations move and next turn's reinforcements arrive.`) },
+    { last: true, hi: () => [],
+      text: () => L(`<b>훈련 끝!</b> ${rt ? "" : "매 턴 증원 → "}내정 → ${fl().rec} → 공격${rt ? "" : " → 턴 종료"} 순서를 반복하세요. 보급, 영토 확보, 영토 유지 순서가 나라를 키웁니다. 세계 영토 가치의 절반을 차지하면 승리. 자세한 규칙은 '게임 방법'에 있습니다.`,
+        `<b>Training complete!</b> Repeat ${rt ? "" : "reinforce → "}economy → ${fl().rec.toLowerCase()} → attack${rt ? "" : " → end turn"}. Supply first, then gain land, then hold it. Hold half the world's territory value to win. Full rules are under 'How to play'.`) },
+  ].filter(Boolean);
+}
+function tutEvent(k) {
+  if (!TUT || !tutCan()) return;
+  const st = tutSteps()[TUT.i];
+  if (st && st.ev === k) { TUT.i++; tutSave(TUT.i); sfx("click"); }
+}
+function tutRender() {
+  const el = document.getElementById("coach");
+  if (!el) return;
+  document.querySelectorAll(".tut-hi").forEach(e => e.classList.remove("tut-hi"));
+  if (!TUT || !tutCan()) { el.hidden = true; return; }
+  const steps = tutSteps();
+  while (TUT.i < steps.length && steps[TUT.i].done && steps[TUT.i].done()) { TUT.i++; tutSave(TUT.i); }
+  if (TUT.i >= steps.length) { tutStop(); return; }
+  const st = steps[TUT.i], n = steps.length - 1, warn = st.warn ? st.warn() : "";
+  const hi = st.hi().flatMap(q => [...document.querySelectorAll(q)]).filter(e => !e.hidden && e.offsetParent !== null);
+  hi.forEach(e => e.classList.add("tut-hi"));
+  el.innerHTML = `<div class="ch"><span>${st.last ? L("튜토리얼 완료", "Tutorial done") : L(`튜토리얼 ${TUT.i + 1}/${n}`, `Tutorial ${TUT.i + 1}/${n}`)}</span><i style="--p:${Math.round(100 * TUT.i / n)}%"></i>
+    <button type="button" class="x" data-tut="off" aria-label="${L("튜토리얼 끄기", "Close tutorial")}" title="${L("튜토리얼 끄기", "Close tutorial")}">×</button></div>
+    <p>${st.text()}</p>${warn ? `<div class="warn">${warn}</div>` : ""}
+    <div class="btnrow">${st.last ? `<button type="button" class="primary" data-tut="off">${L("시작하기", "Let's go")}</button>`
+      : `${hi.length ? `<button type="button" data-tut="show">${L("어디예요?", "Show me")}</button>` : ""}<button type="button" data-tut="off">${L("건너뛰기", "Skip tutorial")}</button><button type="button" data-tut="next">${L("다음 ›", "Next ›")}</button>`}</div>`;
+  el.hidden = false;
+  // on a phone the region pop-up docks at the bottom of the map: the card moves up under the guide line instead
+  const pop = document.getElementById("pop"), ban = document.getElementById("pickBanner"), up = PHONE.matches && !pop.hidden;
+  el.classList.toggle("up", up);
+  el.style.top = up ? `${ban.hidden ? 8 : ban.offsetTop + ban.offsetHeight + 6}px` : "";
+  el.querySelectorAll("[data-tut]").forEach(b => b.onclick = () => {
+    const k = b.dataset.tut;
+    if (k === "off") { tutStop(); return; }
+    if (k === "next") { TUT.i++; tutSave(TUT.i); tutRender(); return; }
+    if (k === "show" && hi[0]) hi[0].scrollIntoView({ block: "center", behavior: RM ? "auto" : "smooth" });
+  });
+}
 
 document.getElementById("endBtn").onclick = endTurn;
 document.getElementById("goBtn").onclick = () => { if (S.phase === "pick" && ui.sel >= 0) startAs(ui.sel); };
