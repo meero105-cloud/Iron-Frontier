@@ -41,7 +41,7 @@ body {
   background: var(--ocean); color: var(--ink); font-family: var(--font-body);
   overflow: hidden;
 }
-.app { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); }   /* never wider than the screen, whatever a row inside asks for */
 
 /* ---- command bar ---- */
 .bar {
@@ -119,8 +119,9 @@ svg#map { width: 100%; height: 100%; display: block; touch-action: none; }
 .front { fill: none; stroke: #ff6a3d; stroke-width: 1.8; stroke-dasharray: 5 3; stroke-linecap: round; pointer-events: none; }
 .shade, .grainlay { pointer-events: none; }
 .grainlay { mix-blend-mode: multiply; opacity: .55; }
-svg.moving .grainlay, svg.moving .front-glow, svg.moving .coast-glow, svg.moving .lbl .l2, svg.moving .lbl .l3 { display: none; }
+svg.moving .grainlay, svg.moving .front-glow, svg.moving .grat, svg.moving .coast-glow, svg.moving .lbl .l2, svg.moving .lbl .l3 { display: none; }
 svg.moving .terr { transition: none; }
+svg.moving .tok .c { filter: none; }   /* a blurred shadow per counter is costly to repaint on a phone; it comes back when the globe stops */
 .sea { fill: none; stroke: #b9dbe0; stroke-width: .7; stroke-dasharray: 1.5 3.5; stroke-linecap: round; opacity: .5; pointer-events: none; }
 .sea.hot { stroke: var(--signal); opacity: 1; stroke-width: 1.2; }
 .reach { pointer-events: none; }
@@ -344,7 +345,7 @@ svg.moving .terr { transition: none; }
 @media (max-width: 820px) {
   body { overflow: auto; }
   .app { height: auto; min-height: 100%; }
-  .main { grid-template-columns: 1fr; }
+  .main { grid-template-columns: minmax(0, 1fr); }
   .mapwrap { height: 62vh; }
   .side { border-left: 0; border-top: 2px solid #0e100a; overflow: visible; padding-left: max(16px, env(safe-area-inset-left, 0px)); }
   .brand small { display: none; }
@@ -435,6 +436,38 @@ svg.moving .terr { transition: none; }
 @media (max-width: 380px) {
   .bar .brand { display: none; }
   .bar { gap: 6px; }
+}
+/* narrow phones while reinforcing: the instruction strip already says "Reinforce" and how many troops are left, so the phase chip steps aside
+   and the bar no longer pushes the page sideways (it was about 27px too wide); the date gives way last */
+@media (max-width: 430px) {
+  .bar:has(#poolStat:not([hidden])) #phase { display: none; }
+  .bar { padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px)); }
+  .bar > .stat { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .bar .stat b { overflow: hidden; text-overflow: ellipsis; }
+  .menu { flex: none; }
+}
+/* tablets, small laptops and big phones held sideways: one row of commands instead of two (English labels are longer and used to wrap
+   at 960px); the brand title and field labels step aside, and if the commands still do not fit they scroll sideways instead of widening the page */
+@media (min-width: 561px) and (max-width: 1366px) {
+  .bar { flex-wrap: nowrap; gap: 6px 8px; }
+  .brand > div, .stat span, #turnStat, .spacer { display: none; }
+  .stat, .chip { flex: none; white-space: nowrap; }
+  .menu { flex: none; flex-wrap: nowrap; gap: 5px; margin-left: auto; }
+  .menu .dk { display: none; }
+  .menu .ph { display: inline; font-weight: 700; }
+  .controls { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+  .controls::-webkit-scrollbar { display: none; }
+  .controls button, .seg button { white-space: nowrap; }
+  .controls > *, .controls .seg { flex: none; }
+  .seg button { padding-inline: 8px; }
+}
+/* narrower still: the language switch waits on the scenario screen (as on phones), and while reinforcing the send-share buttons,
+   which only matter for attacks, step aside so "End turn" stays in view */
+@media (min-width: 561px) and (max-width: 1100px) {
+  #langBtn { display: none; }
+}
+@media (min-width: 561px) and (max-width: 940px) {
+  .bar:has(#stepSeg:not([hidden])) #pctSeg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .terr { transition: none; }
@@ -1768,7 +1801,7 @@ const canLaunch = s => S.troops[s] > 1 && !S.acted[s];
 const svg = d3.select("#map");
 const R0 = 222;
 const gproj = d3.geoOrthographic().scale(R0).translate([W / 2, H / 2]).clipAngle(90).precision(0.4);
-const gpath = d3.geoPath(gproj);
+const gpath = d3.geoPath(gproj).digits(1);   // a tenth of a map unit is finer than a screen pixel; shorter strings draw faster
 let rot = [-20, -25, 0];
 const root = svg.append("g");
 // ---- map art: sea gradient, globe shading, paper grain, hatching for unclaimed and unknown land ----
@@ -1804,7 +1837,7 @@ hatch("hFog", "#20292a", "rgba(150,170,160,.11)", 7, true);
 const mapFill = i => !knownT(i) ? "url(#hFog)" : owner(i) < 0 ? (S.era ? "url(#hWild)" : "url(#hNeutral)") : colorOf(i);
 const atmo = root.append("circle").attr("fill", "url(#atmo)").attr("pointer-events", "none");
 const sphereP = root.append("path").datum({ type: "Sphere" }).attr("class", "globe").attr("fill", "url(#seaGrad)");
-const grat = root.append("path").datum(d3.geoGraticule10()).attr("fill", "none").attr("stroke", "#c8e1d7").attr("stroke-opacity", .13).attr("stroke-width", .5);
+const grat = root.append("path").datum(d3.geoGraticule10()).attr("class", "grat").attr("fill", "none").attr("stroke", "#c8e1d7").attr("stroke-opacity", .13).attr("stroke-width", .5);
 const coastMesh = topojson.mesh(WORLD, obj, (a, b) => a === b);
 const coastGlow = root.append("path").datum(coastMesh).attr("class", "coast-glow");
 // a province is its country's shape seen through its own cell, so coasts stay exact
@@ -1882,6 +1915,45 @@ const symOf = i => owner(i) < 0 ? SYM_N : ((S.era ? SYM_A : SYM_M)[(S.wpn && S.w
 const tokScale = i => owner(i) < 0 ? 0.68 : 0.85 + Math.min(0.5, Math.log10(S.troops[i] + 1) * 0.28);
 const tokFill = i => !seenT(i) ? "#4b5046" : owner(i) < 0 ? "#9a947a" : colorOf(i);
 const tierFill = (i, k) => d3.color(tokFill(i)).darker(0.45 * k).formatHex();
+// ---- speed: a phone redraws the globe up to 60 times a second while you drag it ----
+// Each region is a few hundred points (borders cut every half degree), about 640,000 numbers in all, and projecting
+// every one of them each frame made the map stutter. So: (1) regions on the far side of the globe or outside the screen
+// are skipped, (2) while the globe moves a lighter copy of every shape is drawn and the exact one comes back when it stops,
+// (3) a redraw that does not turn or zoom the globe reuses the shapes it already has.
+function thinRing(r, tol) {
+  if (r.length < 12) return r;
+  const out = [r[0]];
+  let [lx, ly] = r[0];
+  for (let k = 1; k < r.length - 1; k++) {
+    const [x, y] = r[k], c = Math.cos(y * Math.PI / 180), dx = Math.abs(x - lx) > 180 ? 360 - Math.abs(x - lx) : x - lx;
+    if ((dx * c) ** 2 + (y - ly) ** 2 >= tol * tol) { out.push(r[k]); lx = x; ly = y; }
+  }
+  out.push(r[r.length - 1]);
+  return out.length >= 4 ? out : r;
+}
+function thinGeo(g, tol) {
+  if (!g) return g;
+  if (g.type === "Feature") return { type: "Feature", properties: g.properties, geometry: thinGeo(g.geometry, tol) };
+  const c = g.coordinates;
+  if (g.type === "Polygon") return { type: g.type, coordinates: c.map(r => thinRing(r, tol)) };
+  if (g.type === "MultiPolygon") return { type: g.type, coordinates: c.map(p => p.map(r => thinRing(r, tol))) };
+  if (g.type === "MultiLineString") return { type: g.type, coordinates: c.map(r => r.length > 2 ? thinRing(r, tol) : r) };
+  if (g.type === "LineString") return { type: g.type, coordinates: thinRing(c, tol) };
+  return g;
+}
+// lighter copies, in degrees between kept points; the one used is about 6 map units (a few screen pixels) at the current zoom
+const THIN = [2, 1, 0.5];
+const thinLevel = () => { const unit = R0 * K * Math.PI / 180; return THIN.findIndex(d => d * unit <= 7.5) < 0 ? THIN.length - 1 : THIN.findIndex(d => d * unit <= 7.5); };
+const SHAPE = T.map(t => {
+  const full = t.geo || C[t.c].f, g = full.geometry || full, ring = g.type === "Polygon" ? g.coordinates.flat(1) : g.coordinates.flat(2);
+  const mid = d3.geoCentroid(full), rad = d3.max(ring, p => d3.geoDistance(mid, p)) || 0, a0 = d3.geoArea(full);
+  // a thinned ring that changed its area a lot (tiny islands) is not worth the risk: keep the exact one
+  const lite = THIN.map(d => { const l = thinGeo(full, d), a1 = d3.geoArea(l); return Math.abs(a1 - a0) <= a0 * 0.25 + 1e-6 ? l : full; });
+  return { full, lite, mid, rad };
+});
+// sea lanes carry their own points along the great circle, so they curve with the globe even while it moves
+const SEA_GEO = seaPairs.map(([a, b]) => { const ip = d3.geoInterpolate(T[a].geoC, T[b].geoC), n = Math.max(2, Math.ceil(d3.geoDistance(T[a].geoC, T[b].geoC) * 180 / Math.PI / 2)); return { type: "LineString", coordinates: d3.range(n + 1).map(k => ip(k / n)) }; });
+const coastLite = THIN.map(d => thinGeo(coastMesh, d));
 let K = 1, prevT = d3.zoomIdentity;
 const zoom = d3.zoom().scaleExtent([1, 10]).clickDistance(5).on("zoom", e => {
   const t = e.transform;
@@ -1892,7 +1964,8 @@ const zoom = d3.zoom().scaleExtent([1, 10]).clickDistance(5).on("zoom", e => {
 let rdRAF = 0, mvTO = 0;
 function moving() {
   // while dragging, draw coarser curves; the sharp version comes back once the globe stops
-  if (!svg.classed("moving")) { svg.classed("moving", true); gproj.precision(2.5); }
+  // the light shapes have short edges already, so no extra points are added along them (precision 0)
+  if (!svg.classed("moving")) { svg.classed("moving", true); gproj.precision(0); }
   clearTimeout(mvTO); mvTO = setTimeout(() => { svg.classed("moving", false); gproj.precision(0.4); redraw(); }, 180);
   if (!rdRAF) rdRAF = requestAnimationFrame(() => { rdRAF = 0; redraw(); });
 }
@@ -1900,7 +1973,7 @@ svg.call(zoom).on("dblclick.zoom", null);
 function turnTo(i) { if (i === undefined || i < 0) return; rot = [-T[i].geoC[0], -Math.max(-60, Math.min(60, T[i].geoC[1])), 0]; redraw(); }
 // faction borders and fronts (borders between enemies) are rebuilt only when the map changes
 const BPAIRS = [...BSEG.values()];
-let borderSig = "", fbMesh = null, frMesh = null;
+let borderSig = "", fbMesh = null, frMesh = null, fbLite = null, frLite = null, lastBorders = "";
 function computeBorders() {
   const sig = S.owners.join(",") + "|" + (S.peace ? Object.keys(S.peace).join(",") : "") + "|" + (ui.vis ? ui.vis.size + ":" + (S.known || []).filter(Boolean).length : "all");
   if (sig === borderSig) return;
@@ -1912,14 +1985,28 @@ function computeBorders() {
     const x = S.owners[i], y = S.owners[j];
     return x >= 0 && y >= 0 && x !== y && !atPeace(x, y) && seenT(i) && seenT(j);
   }) : null;
+  fbLite = fbMesh && THIN.map(d => thinGeo(fbMesh, d)); frLite = frMesh && THIN.map(d => thinGeo(frMesh, d));
 }
+const CD = new Array(N).fill("");
+let lastView = "", lastSphere = 0;
 function redraw() {
   gproj.scale(R0 * K).rotate(rot);
-  sphereP.attr("d", gpath); grat.attr("d", gpath); shadeP.attr("d", gpath); grainP.attr("d", gpath);
-  atmo.attr("cx", W / 2).attr("cy", H / 2).attr("r", R0 * K * 1.09);
-  const cst = gpath(coastMesh); coastGlow.attr("d", cst); coastP.attr("d", cst);
-  const cd = T.map(t => gpath(t.geo || C[t.c].f));
-  terr.attr("d", t => cd[t.i]);
+  const mv = svg.classed("moving"), lv = mv ? thinLevel() : -1, viewKey = `${rot.join(",")}|${K}|${mv}|${VB.w}x${VB.h}`;
+  // the globe's outline is the same circle however it turns, so it is redrawn only on zoom; the faint grid waits for the globe to stop
+  if (lastSphere !== K) { lastSphere = K; const sd = gpath({ type: "Sphere" }); sphereP.attr("d", sd); shadeP.attr("d", sd); grainP.attr("d", sd); atmo.attr("cx", W / 2).attr("cy", H / 2).attr("r", R0 * K * 1.09); }
+  if (!mv && viewKey !== lastView) grat.attr("d", gpath);
+  if (viewKey !== lastView) {
+    lastView = viewKey;
+    const cst = gpath(mv ? coastLite[lv] : coastMesh); coastGlow.attr("d", cst); coastP.attr("d", cst);
+    // what part of the globe the screen can show: the near side, cut down to the screen's corners when zoomed in
+    const c = center(), seen = Math.asin(Math.min(1, Math.hypot(VB.w, VB.h) / 2 / (R0 * K))) + 0.02;
+    for (let i = 0; i < N; i++) {
+      const sh = SHAPE[i];
+      CD[i] = d3.geoDistance(sh.mid, c) > seen + sh.rad ? "" : gpath(mv ? sh.lite[lv] : sh.full) || "";
+    }
+    terr.each(function (t) { if (this.__d !== CD[t.i]) { this.__d = CD[t.i]; this.setAttribute("d", CD[t.i]); } });
+  }
+  const cd = CD;
   occG.selectAll("path").attr("d", o => cd[o.i]);
   reachG.selectAll("path").attr("d", r => cd[r.i]);
   if (ui.sel >= 0) {
@@ -1927,9 +2014,12 @@ function redraw() {
     routeG.selectAll("path").attr("d", r => gpath(seg(r)));
     routeG.selectAll("text").attr("transform", r => { const q = d3.geoInterpolate(a, T[r.i].geoC)(0.5); return d3.geoDistance(q, center()) < 1.5 ? `translate(${gproj(q)})` : "translate(-999,-999)"; });
   }
-  fbP.attr("d", fbMesh ? gpath(fbMesh) : null);
-  const fr = frMesh ? gpath(frMesh) : null; frP.attr("d", fr); frGlow.attr("d", fr);
-  sea.attr("d", ([a, b]) => gpath({ type: "LineString", coordinates: [T[a].geoC, T[b].geoC] }));
+  if (lastBorders !== viewKey + borderSig) {
+    lastBorders = viewKey + borderSig;
+    fbP.attr("d", fbMesh ? gpath(mv ? fbLite[lv] : fbMesh) : null);
+    const fr = frMesh ? gpath(mv ? frLite[lv] : frMesh) : null; frP.attr("d", fr); frGlow.attr("d", fr);
+  }
+  if (sea.property("__v") !== viewKey) sea.property("__v", viewKey).attr("d", (p, k) => gpath(SEA_GEO[k]));
   placeLabels(); placePop();
   // marching armies must follow the globe too, or they hang where it used to be
   drawMarches();
@@ -1957,8 +2047,21 @@ function fitView() {
 if (window.ResizeObserver) new ResizeObserver(fitView).observe(document.getElementById("mapwrap")); else addEventListener("resize", fitView);
 fitView();
 const facing = i => d3.geoDistance(T[i].geoC, center()) < 1.45;
+let lblQuick = "";
 function placeLabels() {
   if (!S) return;
+  // while the globe is being dragged, the labels chosen when it last stood still just follow it; names, overlap checks and text wait for it to stop
+  const qk = `${K}|${ui.sel}|${borderSig}|${LS0}`;
+  if (svg.classed("moving") && lblQuick === qk) {
+    const c = center(), ls = LS();
+    lbl.filter(function () { return this.__on; }).each(function (t) {
+      const on = d3.geoDistance(t.geoC, c) <= 1.45;
+      if (on !== this.__vis) { this.__vis = on; this.style.display = on ? "" : "none"; }
+      if (on) this.setAttribute("transform", `translate(${gproj(t.geoC)})` + (ls > 1 ? ` scale(${ls})` : ""));
+    });
+    return;
+  }
+  lblQuick = qk;
   const c = center(), homes = new Set(S.factions.map(f => f.home));
   const ls = LS();
   const near = t => ui.sel >= 0 && NB(ui.sel).has(t.i);
@@ -1989,7 +2092,8 @@ function placeLabels() {
     shown = t => on.has(t.i);
     const sn = showName; showName = t => named.has(t.i) && sn(t);
   }
-  lbl.attr("display", t => shown(t) ? null : "none")
+  lbl.each(function (t) { this.__on = !!shown(t); this.__vis = true; this.style.display = ""; })
+    .attr("display", t => shown(t) ? null : "none")
     .attr("transform", ls > 1 ? t => `translate(${gproj(t.geoC)}) scale(${ls})` : t => `translate(${gproj(t.geoC)})`).classed("neu", t => owner(t.i) < 0);
   lbl.select(".nm").attr("font-size", fn).attr("y", t => base(t) + fn * .6).text(t => showName(t) ? nameOf(t) : "")
     .classed("mine", t => isPlayer(t.i));
