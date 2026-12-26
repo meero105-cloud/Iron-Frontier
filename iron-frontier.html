@@ -2927,21 +2927,32 @@ function closeRulesBox() { hideOverlay(); if (S && S.phase === "scenario") showS
 var ADMOB = null; // build-www.sh fills this in
 var AD = null;    // { api, ready: { inter, reward }, busy, privacy, lastInter }
 const AD_GAP_MS = 3 * 60 * 1000, AD_CD = 5;
+var adIniting = false;
 async function adInit() {
   const cap = window.Capacitor, api = cap && cap.Plugins && cap.Plugins.AdMob;
-  if (!ADMOB || !api || !(cap.isNativePlatform && cap.isNativePlatform())) return;
+  if (AD || adIniting || !ADMOB || !api || !(cap.isNativePlatform && cap.isNativePlatform())) return;
+  adIniting = true;
   try {
     // EEA/UK users get Google's consent form first; elsewhere this returns at once
     let ci = await api.requestConsentInfo();
     if (ci.isConsentFormAvailable && ci.status === "REQUIRED") ci = await api.showConsentForm();
     if (!ci.canRequestAds) return;
     await api.initialize({ maxAdContentRating: "Teen", tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false });
-    AD = { api, ready: { inter: false, reward: false }, busy: false, privacy: ci.privacyOptionsRequirementStatus === "REQUIRED", lastInter: Date.now() };
+    AD = { api, ready: { inter: false, reward: false }, busy: false, privacy: ci.privacyOptionsRequirementStatus === "REQUIRED", lastInter: Date.now(), onRewardClose: null };
     api.addListener("interstitialAdDismissed", () => adLoad("inter"));
     api.addListener("interstitialAdFailedToShow", () => adLoad("inter"));
+    // the reward promise resolves when the reward is earned, before the ad closes; these mark the close
+    const closed = () => { const f = AD && AD.onRewardClose; if (f) { AD.onRewardClose = null; f(); } };
+    api.addListener("onRewardedVideoAdDismissed", closed);
+    api.addListener("onRewardedVideoAdFailedToShow", closed);
     adLoad("inter"); adLoad("reward");
-  } catch (e) { console.warn("ads off", e); AD = null; }
+  } catch (e) {
+    // offline at launch or a passing network error: try again in a minute and when the network returns
+    console.warn("ads off", e); AD = null; setTimeout(adInit, 60000);
+  }
+  adIniting = false;
 }
+window.addEventListener("online", () => adInit());
 function adLoad(kind) {
   if (!AD) return;
   AD.ready[kind] = false;
@@ -2970,11 +2981,19 @@ function adPaint() {
 async function adReward() {
   if (!AD || AD.busy || !AD.ready.reward || adTurnsLeft() > 0) return;
   AD.busy = true; AD.ready.reward = false; adPaint();
-  const wasPaused = S.paused; S.paused = true;   // real time stops while the ad plays
+  const wasPaused = S.paused; S.paused = true;   // real time stops until the ad has closed
+  const closed = new Promise(r => { AD.onRewardClose = r; });
   let got = false;
   try { await AD.api.showRewardVideoAd(); got = true; } catch (_) {}
+  if (got) adGrant();
+  if (got) await Promise.race([closed, new Promise(r => setTimeout(r, 120000))]);   // never stay stuck if a close event is lost
+  else AD.onRewardClose = null;   // a refusal comes after the close (or instead of a show)
   AD.busy = false; S.paused = wasPaused;
-  if (got && S.player >= 0 && !S.over) {
+  render();
+  adLoad("reward");
+}
+function adGrant() {
+  if (S.player >= 0 && !S.over) {
     const n = troopInc(S.player);
     S.adT = S.turn;
     if (S.phase === "deploy") S.pool += n;
@@ -2987,8 +3006,6 @@ async function adReward() {
     toast(L(`지원군 +${n} 도착`, `+${n} reinforcements`), "win"); sfx("click");
     persist();
   }
-  render();
-  adLoad("reward");
 }
 document.getElementById("adBtn").onclick = adReward;
 
