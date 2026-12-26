@@ -50,6 +50,14 @@ jobs:
           sed -i 's|>철의 경계선<|>Iron Frontier<|g' values/strings.xml
           cat values/strings.xml values-ko/strings.xml
 
+      - name: AdMob 앱 ID (admob.json → AndroidManifest)
+        run: |
+          APP_ID=$(node -p 'require("./admob.json").appId')
+          case "$APP_ID" in ca-app-pub-*~*) ;; *) echo "::error::admob.json appId가 앱 ID(~ 포함) 형식이 아닙니다: $APP_ID"; exit 1;; esac
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i "s|</application>|    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$APP_ID\"/>\n    </application>|" "$M"
+          grep -n "APPLICATION_ID" "$M"
+
       - name: 앱 아이콘·시작 화면 (assets/의 원본 그림에서 모든 해상도 생성)
         run: |
           npx --yes @capacitor/assets@3.0.5 generate --android --iconBackgroundColor '#232819' --splashBackgroundColor '#12160f' --splashBackgroundColorDark '#12160f'

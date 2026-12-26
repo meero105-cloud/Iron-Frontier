@@ -470,6 +470,9 @@ svg.moving .tok .c { filter: none; }   /* a blurred shadow per counter is costly
   .bar:has(#stepSeg:not([hidden])) #pctSeg { display: none; }
 }
 /* first-game tutorial: a small card on the map that follows the player's moves (under the region pop-up and toasts, so it never hides a button) */
+.adchip { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); top: 54px; z-index: 4; padding: 6px 11px; font-size: 12.5px; border-radius: 2px;
+  background: rgba(18,22,15,.92); color: #f6eed6; border: 1px solid var(--signal); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.adchip:disabled { opacity: .6; }
 .coach { position: absolute; right: 12px; bottom: 12px; z-index: 4; width: 330px; max-width: calc(100% - 24px); padding: 10px 12px 10px 14px; border-radius: 2px; font-size: 12.5px; line-height: 1.55;
   color: #f1e9d0; background: rgba(20,22,14,.95); border: 1px solid #000; border-left: 5px solid var(--signal); box-shadow: 0 6px 18px rgba(0,0,0,.55), inset 0 0 0 1px rgba(233,185,73,.3); }
 .coach .ch { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-family: var(--font-data); font-size: 11px; letter-spacing: .06em; color: var(--signal); }
@@ -541,6 +544,7 @@ svg.moving .tok .c { filter: none; }   /* a blurred shadow per counter is costly
       <div class="tip" id="tip" hidden></div>
       <div class="pop" id="pop" hidden></div>
       <div class="toast" id="toast" hidden></div>
+      <button type="button" class="adchip" id="adBtn" hidden></button>
       <div class="coach" id="coach" hidden role="status" aria-live="polite"></div>
       <div class="legend"><span><svg width="22" height="16" viewBox="-12 -9 24 18" aria-hidden="true"><rect x="-7.5" y="-8" width="18" height="12" rx="1.5" fill="#bdb497" stroke="#12100a"/><rect x="-10" y="-5.5" width="18" height="12" rx="1.5" fill="#ece4c8" stroke="#12100a"/><path d="M-10,-5.5L8,6.5M-10,6.5L8,-5.5" stroke="#12100a" stroke-width="1.1"/></svg>부대 (겹칠수록 대군)</span><span><svg width="22" height="8" aria-hidden="true"><path d="M1 4H21" stroke="#ff6a3d" stroke-width="2" stroke-dasharray="5 3"/></svg>전선</span><span><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true"><path d="M0.00,-5.00L1.23,-1.70L4.76,-1.55L2.00,0.65L2.94,4.05L0.00,2.10L-2.94,4.05L-2.00,0.65L-4.76,-1.55L-1.23,-1.70Z" fill="#ffd34d" stroke="#3a2a00" stroke-width=".7"/></svg>수도</span><span class="lg-sea"><svg width="22" height="8" aria-hidden="true"><path d="M1 4H21" stroke="#b9dbe0" stroke-width="1.2" stroke-dasharray="1.5 3.5" stroke-linecap="round"/></svg>해상 항로</span><span class="lg-tip">끌어서 회전 · 휠/핀치 확대 (가까이 보면 자원·시설)</span></div>
       <div class="report" id="report" hidden></div>
@@ -2210,7 +2214,7 @@ function render() {
   banner.hidden = S.phase === "over";
   banner.textContent = guideText();
   renderSel(); renderMe(); renderRank(); renderLog(); renderRes(); renderDip(); renderPop(); placePop();
-  tutRender();
+  tutRender(); adPaint();
 }
 
 function guideText() {
@@ -2264,10 +2268,11 @@ function showRules(full) {
   ${L(`<p><b style="color:var(--signal)">공평한 출발</b> · 어느 세력을 골라도 시작 병력은 똑같습니다. 증원은 영토가 늘수록 늘지만 점점 덜 늘어나서, 큰 제국도 무적이 되지는 않습니다. 시작 후 몇 턴 동안은 세력끼리 서로 공격하지 않고 빈 땅만 차지합니다.</p>`, `<p><b style="color:var(--signal)">A fair start</b> · Every faction starts with the same troops. Reinforcements grow with territory but more and more slowly, so even a big empire is not invincible. For the first few turns factions do not attack each other and only claim empty land.</p>`)}
   ${L(`<p><b style="color:var(--signal)">지방과 점령도</b> · 큰 나라는 여러 지방으로 나뉘어 한 곳씩 차지해야 합니다. 넓은 지방은 2~3번 이겨야 넘어오고, 이길 때마다 점령도가 오르며 지도에 공격한 쪽 색의 빗금이 짙어집니다(병력이 3배 이상이면 2칸, 6배 이상이면 한 번에). 점령 중인 공격군은 출발지로 돌아가 그 턴에는 다시 출격하지 못하니, 여러 방향에서 함께 치면 빨리 무너집니다. 공세를 멈추면 점령도는 조금씩 줄어듭니다. 수도를 잃으면 전군 병력이 15% 줄고, 나라의 중심 지방을 잃으면 그 나라의 남은 지방 병력이 20% 줄어듭니다.</p>`, `<p><b style="color:var(--signal)">Provinces and occupation</b> · Large countries are split into provinces you take one at a time. A wide province needs 2–3 wins; each win raises occupation and the attacker's colour hatching grows darker on the map (2 steps at 3× the troops, all at once at 6×). Occupying attackers return to where they came from and cannot sortie again that turn, so strike from several sides to break it fast. Occupation slowly fades if you stop. Losing the capital cuts all troops by 15%; losing a country's core province cuts its remaining provinces' troops by 20%.</p>`)}
   ${L(`<p><b style="color:var(--signal)">바다</b> · 점선은 해상 항로입니다. 바다 건너 나라도 항로로 연결되면 공격할 수 있습니다.</p>`, `<p><b style="color:var(--signal)">Sea</b> · Dotted lines are sea routes. Countries across the sea can be attacked when a route connects them.</p>`)}
-  <div class="btnrow"><button type="button" class="primary" id="closeRules">${L("알겠습니다", "Got it")}</button>${tutCan() ? `<button type="button" id="tutAgain">${L("튜토리얼 다시 보기", "Replay tutorial")}</button>` : ""}</div>`;
+  <div class="btnrow"><button type="button" class="primary" id="closeRules">${L("알겠습니다", "Got it")}</button>${tutCan() ? `<button type="button" id="tutAgain">${L("튜토리얼 다시 보기", "Replay tutorial")}</button>` : ""}${AD && AD.privacy ? `<button type="button" id="adPrivacy">${L("광고 개인정보 설정", "Ad privacy settings")}</button>` : ""}</div>`;
   document.getElementById("overlay").hidden = false;
   document.getElementById("closeRules").onclick = closeRulesBox;
   const ta = document.getElementById("tutAgain"); if (ta) ta.onclick = () => { tutStart(); closeRulesBox(); render(); };
+  const ap = document.getElementById("adPrivacy"); if (ap) ap.onclick = () => AD.api.showPrivacyOptionsForm().catch(() => {});
   box.scrollTop = 0;
   bindBackdrop();
 }
@@ -2885,11 +2890,85 @@ function showEnd(win, why) {
   sfx(win ? "win" : "lose");
   box.innerHTML = `<h2>${win ? L("승전", "Victory") : L("패전", "Defeat")}</h2><p>${why}<br>${L(`${dateLabel(S.turn)}, ${S.turn}턴 만에 전쟁이 끝났습니다.`, `The war ended on ${dateLabel(S.turn)}, after ${S.turn} turns.`)}</p><button type="button" class="primary" id="againBtn">${L("새 전쟁 시작", "New war")}</button>`;
   document.getElementById("overlay").hidden = false;
-  document.getElementById("againBtn").onclick = newGame;
+  document.getElementById("againBtn").onclick = () => adBreak(newGame);
 }
 function hideOverlay() { document.getElementById("overlay").hidden = true; }
 // closing the rules before a game has begun goes back to the scenario list, not to an empty map
 function closeRulesBox() { hideOverlay(); if (S && S.phase === "scenario") showScenarios(); }
+
+// ---------- ads (Android app only) ----------
+// Google AdMob through the @capacitor-community/admob plugin. The web and itch.io builds have no plugin,
+// so AD stays null there and nothing below runs. Ad unit IDs live in admob.json; scripts/build-www.sh
+// copies them into ADMOB for the app build (left null here = no ads).
+// · interstitial: once when a finished war goes back to the start, at most every AD_GAP_MS
+// · rewarded: an opt-in "watch an ad for reinforcements" button on the map, once every AD_CD turns
+var ADMOB = null; // build-www.sh fills this in
+var AD = null;    // { api, ready: { inter, reward }, busy, privacy, lastInter }
+const AD_GAP_MS = 3 * 60 * 1000, AD_CD = 5;
+async function adInit() {
+  const cap = window.Capacitor, api = cap && cap.Plugins && cap.Plugins.AdMob;
+  if (!ADMOB || !api || !(cap.isNativePlatform && cap.isNativePlatform())) return;
+  try {
+    // EEA/UK users get Google's consent form first; elsewhere this returns at once
+    let ci = await api.requestConsentInfo();
+    if (ci.isConsentFormAvailable && ci.status === "REQUIRED") ci = await api.showConsentForm();
+    if (!ci.canRequestAds) return;
+    await api.initialize({ maxAdContentRating: "Teen", tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false });
+    AD = { api, ready: { inter: false, reward: false }, busy: false, privacy: ci.privacyOptionsRequirementStatus === "REQUIRED", lastInter: Date.now() };
+    api.addListener("interstitialAdDismissed", () => adLoad("inter"));
+    api.addListener("interstitialAdFailedToShow", () => adLoad("inter"));
+    adLoad("inter"); adLoad("reward");
+  } catch (e) { console.warn("ads off", e); AD = null; }
+}
+function adLoad(kind) {
+  if (!AD) return;
+  AD.ready[kind] = false;
+  const o = { adId: kind === "inter" ? ADMOB.interstitial : ADMOB.rewarded, isTesting: !!ADMOB.testing };
+  (kind === "inter" ? AD.api.prepareInterstitial(o) : AD.api.prepareRewardVideoAd(o))
+    .then(() => { AD.ready[kind] = true; if (kind === "reward") adPaint(); })
+    .catch(() => setTimeout(() => adLoad(kind), 60000));   // no fill / offline: try again in a minute
+}
+// a natural break: show the interstitial if one is loaded and the last was a while ago, then go on
+async function adBreak(next) {
+  if (AD && AD.ready.inter && !AD.busy && Date.now() - AD.lastInter > AD_GAP_MS) {
+    AD.busy = true; AD.ready.inter = false;
+    try { await AD.api.showInterstitial(); AD.lastInter = Date.now(); } catch (_) {}
+    AD.busy = false;
+  }
+  next();
+}
+const adTurnsLeft = () => S.adT == null ? 0 : Math.max(0, Math.ceil((S.adT + AD_CD * TF() - S.turn) / TF()));
+function adPaint() {
+  const b = document.getElementById("adBtn"); if (!b) return;
+  const live = S && !S.net && S.player >= 0 && !S.over && (S.phase === "deploy" || S.phase === "ops");
+  const on = !!(AD && live && !TUT && adTurnsLeft() === 0 && AD.ready.reward);
+  b.hidden = !on; b.disabled = !!(AD && AD.busy);
+  if (on) b.textContent = L(`📺 광고 보고 증원 +${troopInc(S.player)}`, `📺 Watch ad: +${troopInc(S.player)} troops`);
+}
+async function adReward() {
+  if (!AD || AD.busy || !AD.ready.reward || adTurnsLeft() > 0) return;
+  AD.busy = true; AD.ready.reward = false; adPaint();
+  const wasPaused = S.paused; S.paused = true;   // real time stops while the ad plays
+  let got = false;
+  try { await AD.api.showRewardVideoAd(); got = true; } catch (_) {}
+  AD.busy = false; S.paused = wasPaused;
+  if (got && S.player >= 0 && !S.over) {
+    const n = troopInc(S.player);
+    S.adT = S.turn;
+    if (S.phase === "deploy") S.pool += n;
+    else {
+      const mine = owned(S.player), home = fac(S.player).home;
+      const at = mine.includes(home) ? home : mine.sort((a, b) => S.troops[b] - S.troops[a])[0];
+      if (at != null) { S.troops[at] += n; fx({ k: "txt", at: T[at].geoC, text: `+${n}`, color: "#ffe08a", dur: 1200 }); }
+    }
+    addLog(L(`지원군 ${n}${unit()} 도착 (광고 보상)`, `${n}${unit()} reinforcements arrive (ad reward)`), "me");
+    toast(L(`지원군 +${n} 도착`, `+${n} reinforcements`), "win"); sfx("click");
+    persist();
+  }
+  render();
+  adLoad("reward");
+}
+document.getElementById("adBtn").onclick = adReward;
 
 // ---------- first-game tutorial ----------
 // A small card on the map walks a new player through one real turn: reinforce, select, build (내정),
@@ -3211,7 +3290,7 @@ function restore(data) {
   else newGame();
 }
 window.claude?.hot?.snapshot?.(() => ({ S }));
-const boot = data => restore(data);
+const boot = data => { restore(data); adInit(); };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 })();
 </script>
