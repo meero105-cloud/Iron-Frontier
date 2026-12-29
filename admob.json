@@ -1,0 +1,7 @@
+{
+  "_comment": "AdMob IDs for the Android app. Until Hun's real IDs are in, these are Google's public test IDs (test ads only, no revenue). appId has ~, ad units have /.",
+  "testing": true,
+  "appId": "ca-app-pub-3940256099942544~3347511713",
+  "interstitial": "ca-app-pub-3940256099942544/1033173712",
+  "rewarded": "ca-app-pub-3940256099942544/5224354917"
+}
