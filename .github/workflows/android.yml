@@ -57,6 +57,9 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i "s|</application>|    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$APP_ID\"/>\n    </application>|" "$M"
           grep -n "APPLICATION_ID" "$M"
+          # 광고 ID 권한: 광고 SDK도 넣어 주지만, 플레이 콘솔의 광고 ID 선언과 맞도록 앱에도 직접 적는다
+          grep -q 'permission.AD_ID' "$M" || sed -i 's|</manifest>|    <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>\n</manifest>|' "$M"
+          grep -n "AD_ID" "$M"
 
       - name: 앱 아이콘·시작 화면 (assets/의 원본 그림에서 모든 해상도 생성)
         run: |
@@ -106,6 +109,12 @@ jobs:
           KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease bundleRelease
+
+      - name: 최종 매니페스트에 광고 ID 권한이 있는지 확인
+        run: |
+          FS=$(find android/app/build/intermediates -path '*merged_manifest*' -name AndroidManifest.xml)
+          test -n "$FS"
+          for F in $FS; do echo "== $F"; grep -n "uses-permission" "$F"; grep -q 'com.google.android.gms.permission.AD_ID' "$F"; done
 
       - name: 결과 파일 모으기
         run: |
