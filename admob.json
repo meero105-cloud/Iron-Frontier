@@ -1,7 +1,7 @@
 {
-  "_comment": "AdMob IDs for the Android app. appId has ~, ad units have /. An empty ad unit turns that ad off (rewarded: waiting for its unit ID). testing true = Google test ads only.",
+  "_comment": "AdMob IDs for the Android app. appId has ~, ad units have /. An empty ad unit turns that ad off . testing true = Google test ads only.",
   "testing": false,
   "appId": "ca-app-pub-7814207540077402~3152122266",
   "interstitial": "ca-app-pub-7814207540077402/6059440912",
-  "rewarded": ""
+  "rewarded": "ca-app-pub-7814207540077402/5435101871"
 }
