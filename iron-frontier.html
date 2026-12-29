@@ -2956,7 +2956,9 @@ window.addEventListener("online", () => adInit());
 function adLoad(kind) {
   if (!AD) return;
   AD.ready[kind] = false;
-  const o = { adId: kind === "inter" ? ADMOB.interstitial : ADMOB.rewarded, isTesting: !!ADMOB.testing };
+  const id = kind === "inter" ? ADMOB.interstitial : ADMOB.rewarded;
+  if (!id) return;   // no ad unit for this kind yet (empty in admob.json): that ad simply never shows
+  const o = { adId: id, isTesting: !!ADMOB.testing };
   (kind === "inter" ? AD.api.prepareInterstitial(o) : AD.api.prepareRewardVideoAd(o))
     .then(() => { AD.ready[kind] = true; if (kind === "reward") adPaint(); })
     .catch(() => setTimeout(() => adLoad(kind), 60000));   // no fill / offline: try again in a minute
