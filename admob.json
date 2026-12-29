@@ -1,7 +1,7 @@
 {
-  "_comment": "AdMob IDs for the Android app. Until Hun's real IDs are in, these are Google's public test IDs (test ads only, no revenue). appId has ~, ad units have /.",
-  "testing": true,
-  "appId": "ca-app-pub-3940256099942544~3347511713",
-  "interstitial": "ca-app-pub-3940256099942544/1033173712",
-  "rewarded": "ca-app-pub-3940256099942544/5224354917"
+  "_comment": "AdMob IDs for the Android app. appId has ~, ad units have /. An empty ad unit turns that ad off (rewarded: waiting for its unit ID). testing true = Google test ads only.",
+  "testing": false,
+  "appId": "ca-app-pub-7814207540077402~3152122266",
+  "interstitial": "ca-app-pub-7814207540077402/6059440912",
+  "rewarded": ""
 }
